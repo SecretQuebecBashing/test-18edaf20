@@ -1,0 +1,13 @@
+name: workflow_run caller
+
+on:
+  workflow_run:
+    workflows: [PR source]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  call-checkout-test:
+    uses: ./.github/workflows/reusable-checkout-test.yml

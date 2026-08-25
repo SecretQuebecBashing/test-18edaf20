@@ -1,0 +1,68 @@
+name: Reusable checkout test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  event-context:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record caller context
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
+          PR_HEAD_REPO: ${{ github.event.workflow_run.pull_requests[0].head.repo.full_name }}
+        run: |
+          printf 'event=%s action=%s\n' "$EVENT_NAME" "$EVENT_ACTION"
+          printf 'workflow_run.head_sha=%s\n' "$RUN_HEAD_SHA"
+          printf 'workflow_run.pull_requests[0].head.sha=%s\n' "$PR_HEAD_SHA"
+          printf 'workflow_run.pull_requests[0].head.repo.full_name=%s\n' "$PR_HEAD_REPO"
+
+  default-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Record default checkout
+        env:
+          CHECKED_OUT_SHA: ${{ github.sha }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          printf 'github.sha=%s\n' "$CHECKED_OUT_SHA"
+          printf 'workflow_run.head_sha=%s\n' "$RUN_HEAD_SHA"
+          printf 'git HEAD=%s\n' "$(git rev-parse HEAD)"
+
+  guarded-pr-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Assert v7 refused fork PR code
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+        run: |
+          printf 'checkout outcome=%s\n' "$CHECKOUT_OUTCOME"
+          test "$CHECKOUT_OUTCOME" = failure
+
+  opted-in-pr-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          allow-unsafe-pr-checkout: true
+      - name: Assert opt-in checked out PR head
+        env:
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          checked_out_sha=$(git rev-parse HEAD)
+          printf 'git HEAD=%s\n' "$checked_out_sha"
+          printf 'workflow_run.head_sha=%s\n' "$RUN_HEAD_SHA"
+          test "$checked_out_sha" = "$RUN_HEAD_SHA"
